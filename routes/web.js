@@ -174,9 +174,12 @@ router.post('/api/game/analyze', analyzeLimiter, async (req, res) => {
 
 // POST /api/game/debrief: Generates Grandmaster match narrative and coaching tips
 router.post('/api/game/debrief', async (req, res) => {
-    const { whiteHandle, blackHandle, whiteAccuracy, blackAccuracy, opening, turningPoints } = req.body || {};
+    const { gameId, whiteHandle, blackHandle, whiteAccuracy, blackAccuracy, opening, turningPoints } = req.body || {};
 
-    const cacheKey = `debrief_${whiteHandle}_${blackHandle}_${whiteAccuracy}_${blackAccuracy}_${(turningPoints || []).length}`;
+    const tpSig = Array.isArray(turningPoints)
+        ? turningPoints.slice(0, 10).map(t => `${t?.ply ?? ''}:${t?.san ?? ''}`).join(',')
+        : '';
+    const cacheKey = `debrief_${gameId || ''}_${whiteHandle || ''}_${blackHandle || ''}_${whiteAccuracy ?? ''}_${blackAccuracy ?? ''}_${opening || ''}_${tpSig}`;
     if (analysisCache.has(cacheKey)) {
         return res.json(analysisCache.get(cacheKey));
     }
@@ -213,6 +216,10 @@ router.post('/api/game/debrief', async (req, res) => {
             const data = await response.json();
 
             if (response.ok) {
+                if (analysisCache.size >= 100) {
+                    const firstKey = analysisCache.keys().next().value;
+                    analysisCache.delete(firstKey);
+                }
                 analysisCache.set(cacheKey, data);
                 return data;
             } else {

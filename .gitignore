@@ -54,3 +54,4 @@ graphify-out/
 # Markdown documentation (keep only README.md)
 *.md
 !README.md
+docs/adr/

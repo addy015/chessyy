@@ -9,13 +9,25 @@ const GLYPHS = {
 };
 
 // Side panel listing move history and live material advantage
-export default function MatchLedger({ chess, history = [] }) {
+export default function MatchLedger({ chess, history = [], className = '' }) {
   const scrollRef = useRef(null);
+  const isAtBottomRef = useRef(true);
+  const prevLenRef = useRef(history.length);
 
-  // Auto-scroll to the newest move as moves are played
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+  };
+
+  // Smart auto-scroll: only scroll to newest move when new move arrives and user is near bottom
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const el = scrollRef.current;
+    if (!el) return;
+    const grew = history.length > prevLenRef.current;
+    prevLenRef.current = history.length;
+    if ((grew || history.length === 0) && isAtBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
     }
   }, [history]);
 
@@ -86,14 +98,14 @@ export default function MatchLedger({ chess, history = [] }) {
   }
 
   return (
-    <aside className="ledger-panel">
+    <aside className={`ledger-panel ${className}`.trim()}>
       <div className="panel-header">
         <span className="panel-title">MOVE JOURNAL</span>
         <span className="panel-meta" id="match-round-tag">LIVE PGN</span>
       </div>
 
       {/* Move list */}
-      <div className="ledger-scroll" id="ledger-container" ref={scrollRef}>
+      <div className="ledger-scroll" id="ledger-container" ref={scrollRef} onScroll={handleScroll}>
         {rows.length === 0 ? (
           <div className="empty-ledger-notice" id="empty-ledger-notice">
             [Awaiting opening move...]

@@ -19,8 +19,13 @@ export default function MoveJournal({
   // Auto-scroll the move list container whenever the selected ply changes
   useEffect(() => {
     const container = scrollContainerRef.current;
+    if (!container) return;
+    if (currentPly === 0) {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const row = activeRowRef.current;
-    if (container && row) {
+    if (row) {
       const rowTop = row.offsetTop;
       const rowHeight = row.offsetHeight;
       const containerScrollTop = container.scrollTop;

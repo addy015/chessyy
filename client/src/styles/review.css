@@ -564,7 +564,9 @@
     width: 26px;
     min-width: 26px;
     max-width: 26px;
-    min-height: 280px;
+    height: auto;
+    align-self: stretch;
+    min-height: 240px;
   }
   .eval-score-text {
     font-size: 0.62rem;

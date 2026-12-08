@@ -357,7 +357,7 @@ function initGameSocket(io) {
             removeSocketFromQueues(socket.id);
 
             if (!privateRooms.has(rawCode)) {
-                const isOngoing = Object.keys(games).some(gId => gId.includes(rawCode));
+                const isOngoing = Object.keys(games).some(gId => gId.startsWith(`friend_${rawCode}_`));
                 if (isOngoing) {
                     return socket.emit('privateRoomError', { message: 'This room is already in progress and full.' });
                 }
@@ -506,14 +506,16 @@ function initGameSocket(io) {
             const game = games[gameId];
             if (!game || game.isFinished) return;
 
-            const senderRole = game.white === socket.id ? 'White' : 'Black';
-            const senderName = game.white === socket.id ? (game.whiteName || 'White') : (game.blackName || 'Black');
-            const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const senderColor = game.white === socket.id ? 'w' : 'b';
+            const senderRole = senderColor === 'w' ? 'White' : 'Black';
+            const senderName = senderColor === 'w' ? (game.whiteName || 'White') : (game.blackName || 'Black');
+            const timestamp = Date.now();
 
             const chatEntry = {
-                id: 'msg_' + Date.now() + '_' + crypto.randomBytes(4).toString('hex'),
+                id: 'msg_' + timestamp + '_' + crypto.randomBytes(4).toString('hex'),
                 clientMsgId: (typeof data.clientMsgId === 'string' && data.clientMsgId.length <= 64) ? data.clientMsgId : null,
                 sender: senderRole,
+                senderColor,
                 senderName,
                 message: trimmedMsg,
                 timestamp
@@ -539,6 +541,7 @@ function initGameSocket(io) {
             if (!gameId) return;
 
             const game = games[gameId];
+            if (!game || game.isFinished) return;
             game.isFinished = true;
             clearGameTimers(game);
             const winner = game.white === socket.id ? 'Black' : 'White';

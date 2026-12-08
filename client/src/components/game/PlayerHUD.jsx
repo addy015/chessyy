@@ -9,6 +9,7 @@ export default function PlayerHUD({
   isTurnActive = false,
   isTimed = true,
   capturedPieces = [], // Array of piece types captured from opponent: ['p', 'n', ...]
+  materialAdvantage = 0, // Positive net point lead (+N) if ahead in material
   isOpponent = false,
 }) {
   const colorName = color === 'w' ? 'WHITE' : 'BLACK';
@@ -29,17 +30,17 @@ export default function PlayerHUD({
           {cleanHandle} ({colorName})
         </span>
 
-        {/* Captured piece icons */}
-        {capturedPieces && capturedPieces.length > 0 && (
-          <span
-            className="captured-pieces"
-            style={{ marginLeft: '8px', fontSize: '1rem', letterSpacing: '1px', opacity: 0.85 }}
-          >
+        {/* Captured piece icons + material advantage */}
+        {((capturedPieces && capturedPieces.length > 0) || materialAdvantage > 0) && (
+          <span className="captured-pieces">
             {capturedPieces.map((p, idx) => (
-              <span key={idx}>
+              <span key={idx} className="captured-glyph">
                 {getPieceSymbol(p, color === 'w' ? 'b' : 'w')}
               </span>
             ))}
+            {materialAdvantage > 0 && (
+              <span className="material-lead">+{materialAdvantage}</span>
+            )}
           </span>
         )}
       </div>

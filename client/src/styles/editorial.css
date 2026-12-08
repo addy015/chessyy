@@ -254,6 +254,9 @@ html, body {
 }
 
 @media (max-width: 768px) {
+    .masthead-center-logo {
+        display: none;
+    }
     .editorial-masthead-inner {
         padding: 12px 16px;
     }
@@ -271,6 +274,9 @@ html, body {
 
 @media (max-width: 540px) {
     .live-ticker {
+        display: none;
+    }
+    .masthead-center-logo {
         display: none;
     }
     .editorial-masthead-inner {
@@ -390,6 +396,9 @@ html, body {
         gap: 6px;
         font-size: 0.72rem;
     }
+    .masthead-center-logo {
+        transform: translate(-50%, -50%) scale(0.8);
+    }
     .player-name-display {
         max-width: 90px;
     }
@@ -401,6 +410,9 @@ html, body {
 }
 
 @media (max-width: 360px) {
+    .masthead-center-logo {
+        display: none;
+    }
     .editorial-masthead-inner {
         padding: 10px 10px;
         gap: 6px;

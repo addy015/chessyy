@@ -58,8 +58,9 @@ export default function GamePage() {
 
   // Local chess engine instance and board state
   const [chess] = useState(() => new Chess());
-  const [, setBoardRevision] = useState(0); // Counter to trigger re-renders after mutating chess engine
+  const [boardRevision, setBoardRevision] = useState(0); // Counter to trigger re-renders after mutating chess engine
   const [playerRole, setPlayerRole] = useState(null); // 'w', 'b', or null (Spectator)
+  const [mobileTab, setMobileTab] = useState('ledger'); // 'ledger' | 'chat' on <=768px
 
   // Match participant names and interaction states
   const [opponentHandle, setOpponentHandle] = useState('OPPONENT');
@@ -128,19 +129,21 @@ export default function GamePage() {
       });
     });
 
-    const initial = { p: 8, r: 2, n: 2, b: 2, q: 1, P: 8, R: 2, N: 2, B: 2, Q: 1 };
+    const initial = { q: 1, r: 2, b: 2, n: 2, p: 8 };
     const capturedWhite = []; // Black pieces captured by White
     const capturedBlack = []; // White pieces captured by Black
 
-    for (const [k, count] of Object.entries(initial)) {
-      const remaining = piecesOnBoard[k] || 0;
-      const lost = Math.max(0, count - remaining);
-      for (let i = 0; i < lost; i++) {
-        if (k === k.toUpperCase()) {
-          capturedBlack.push(k.toLowerCase());
-        } else {
-          capturedWhite.push(k);
-        }
+    for (const [type, count] of Object.entries(initial)) {
+      const remBlack = piecesOnBoard[type] || 0;
+      const lostBlack = Math.max(0, count - remBlack);
+      for (let i = 0; i < lostBlack; i++) {
+        capturedWhite.push(type);
+      }
+
+      const remWhite = piecesOnBoard[type.toUpperCase()] || 0;
+      const lostWhite = Math.max(0, count - remWhite);
+      for (let i = 0; i < lostWhite; i++) {
+        capturedBlack.push(type);
       }
     }
     setCapturedPieces({ white: capturedWhite, black: capturedBlack });
@@ -226,13 +229,25 @@ export default function GamePage() {
       }
     } catch {}
 
-    if (activeSession && activeSession.gameId && activeSession.playerToken) {
+    const expectedRoom = roomParam || null;
+    const sessionMatchesRoute =
+      activeSession &&
+      activeSession.gameId &&
+      activeSession.playerToken &&
+      (activeSession.roomCode || null) === expectedRoom;
+
+    if (sessionMatchesRoute) {
       console.log('[Socket] Active session found. Attempting match reconnection...', activeSession.gameId);
       socket.emit('reconnectGame', {
         gameId: activeSession.gameId,
         playerToken: activeSession.playerToken,
       });
     } else {
+      if (activeSession) {
+        try {
+          sessionStorage.removeItem('chessyy_active_game');
+        } catch {}
+      }
       joinStandardMatch();
     }
 
@@ -321,6 +336,7 @@ export default function GamePage() {
                 playerToken: data.playerToken,
                 role: role,
                 timeControl: tcParam,
+                roomCode: roomParam || null,
               })
             );
           } catch {}
@@ -418,13 +434,17 @@ export default function GamePage() {
 
       // Rehydrate chat message history
       if (Array.isArray(data.chat)) {
+        const myColor = data.color || playerRoleRef.current;
         setChatMessages(
-          data.chat.map((c) => ({
+          data.chat.map((c, idx) => ({
+            id: c.id || c.clientMsgId || `re_${idx}`,
             sender: c.sender || 'PLAYER',
             senderLabel: c.senderName || c.sender,
             text: c.message,
             timestamp: c.timestamp,
-            isSelf: c.senderName === safeHandle,
+            isSelf: c.senderColor
+              ? c.senderColor === myColor
+              : c.sender === (myColor === 'w' ? 'White' : 'Black'),
           }))
         );
       }
@@ -533,7 +553,9 @@ export default function GamePage() {
             senderLabel: chatEntry.senderName || chatEntry.sender,
             text: chatEntry.message,
             timestamp: chatEntry.timestamp,
-            isSelf: chatEntry.senderName === safeHandle,
+            isSelf: chatEntry.senderColor
+              ? chatEntry.senderColor === playerRoleRef.current
+              : chatEntry.sender === (playerRoleRef.current === 'w' ? 'White' : 'Black'),
           },
         ];
       });
@@ -771,9 +793,8 @@ export default function GamePage() {
     const trimmed = text.trim().slice(0, 200);
     const clientMsgId = 'cmsg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
     const selfLabel = (myHandleRef.current || 'ANONYMOUS').toUpperCase().substring(0, 10);
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    // Optimistic instant render (0ms latency for sender)
+    // Optimistic instant render (0ms latency for sender, UTC epoch ms)
     setChatMessages((prev) => [
       ...prev,
       {
@@ -781,7 +802,7 @@ export default function GamePage() {
         sender: playerRoleRef.current === 'w' ? 'White' : 'Black',
         senderLabel: selfLabel,
         text: trimmed,
-        timestamp: timeStr,
+        timestamp: Date.now(),
         isSelf: true,
       },
     ]);
@@ -795,7 +816,11 @@ export default function GamePage() {
       sessionStorage.removeItem('chessyy_active_game');
     } catch {}
     setIsGameOver(false);
-    navigate(0); // Refresh match screen
+    if (roomParam) {
+      navigate('/');
+    } else {
+      navigate(0); // Refresh match screen for new random queue
+    }
   };
 
   // Save current match PGN and open Review Match page
@@ -869,6 +894,28 @@ export default function GamePage() {
   }, [isWaiting, roomParam, playerRole, chess, reconnectGraceSeconds]);
 
 
+  // Stable move history & live material advantage (only recomputes on board changes, not clock ticks)
+  const moveHistory = useMemo(() => chess.history(), [chess, boardRevision]);
+
+  const materialLeads = useMemo(() => {
+    const vals = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    let whiteScore = 0;
+    let blackScore = 0;
+    chess.board().forEach((row) => {
+      row.forEach((sq) => {
+        if (!sq) return;
+        const v = vals[sq.type] || 0;
+        if (sq.color === 'w') whiteScore += v;
+        else blackScore += v;
+      });
+    });
+    const diff = whiteScore - blackScore;
+    return {
+      w: diff > 0 ? diff : 0,
+      b: diff < 0 ? Math.abs(diff) : 0,
+    };
+  }, [chess, boardRevision]);
+
   // Player color orientation
   const localColor = playerRole === 'b' ? 'b' : 'w';
   const oppColor = localColor === 'w' ? 'b' : 'w';
@@ -879,7 +926,11 @@ export default function GamePage() {
 
       <div className="arena-layout">
         {/* Column 1: Match Ledger Record & Material Tally */}
-        <MatchLedger chess={chess} history={chess.history()} />
+        <MatchLedger
+          chess={chess}
+          history={moveHistory}
+          className={mobileTab !== 'ledger' ? 'mobile-panel-hidden' : ''}
+        />
 
         {/* Column 2: Center Arena (Chessboard & Player HUDs) */}
         <main className="board-arena">
@@ -890,7 +941,8 @@ export default function GamePage() {
             timeMs={oppColor === 'w' ? clocks.whiteMs : clocks.blackMs}
             isTurnActive={clocks.activeTurn === oppColor}
             isTimed={clocks.isTimed}
-            capturedPieces={oppColor === 'w' ? capturedPieces.black : capturedPieces.white}
+            capturedPieces={oppColor === 'w' ? capturedPieces.white : capturedPieces.black}
+            materialAdvantage={materialLeads[oppColor]}
             isOpponent={true}
           />
 
@@ -914,7 +966,8 @@ export default function GamePage() {
             timeMs={localColor === 'w' ? clocks.whiteMs : clocks.blackMs}
             isTurnActive={clocks.activeTurn === localColor}
             isTimed={clocks.isTimed}
-            capturedPieces={localColor === 'w' ? capturedPieces.black : capturedPieces.white}
+            capturedPieces={localColor === 'w' ? capturedPieces.white : capturedPieces.black}
+            materialAdvantage={materialLeads[localColor]}
             isOpponent={false}
           />
 
@@ -926,6 +979,28 @@ export default function GamePage() {
             </span>
           </div>
         </main>
+
+        {/* Mobile Tab Switcher (visible only <= 768px) */}
+        <div className="mobile-panel-tabs" role="tablist" aria-label="Match panels">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'ledger'}
+            className={`mobile-tab-btn ${mobileTab === 'ledger' ? 'active' : ''}`}
+            onClick={() => setMobileTab('ledger')}
+          >
+            MOVE JOURNAL
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === 'chat'}
+            className={`mobile-tab-btn ${mobileTab === 'chat' ? 'active' : ''}`}
+            onClick={() => setMobileTab('chat')}
+          >
+            LIVE CHAT {chatMessages.length > 0 ? `(${chatMessages.length})` : ''}
+          </button>
+        </div>
 
         {/* Column 3: Controls Panel & Live Chat */}
         <aside className="controls-panel">
@@ -957,7 +1032,9 @@ export default function GamePage() {
           </div>
 
           {/* Live In-Game Chat */}
-          <LiveChat messages={chatMessages} onSendMessage={handleSendMessage} />
+          <div className={`controls-chat-slot ${mobileTab !== 'chat' ? 'mobile-panel-hidden' : ''}`}>
+            <LiveChat messages={chatMessages} onSendMessage={handleSendMessage} />
+          </div>
         </aside>
       </div>
 

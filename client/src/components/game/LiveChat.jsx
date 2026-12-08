@@ -1,23 +1,33 @@
 import React, { useState, useEffect, useRef } from 'react';
 
+// Format UTC epoch ms (or legacy string) in user's local HH:MM
+function formatChatTime(ts) {
+  if (typeof ts === 'number' || (typeof ts === 'string' && /^\d+$/.test(ts))) {
+    const d = new Date(Number(ts));
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+  }
+  return ts || '';
+}
+
 // In-game live chat panel with quick reaction buttons
 function LiveChat({ messages = [], onSendMessage }) {
   const [inputText, setInputText] = useState('');
   const scrollContainerRef = useRef(null);
-  const isInitialMount = useRef(true);
+  const isAtBottomRef = useRef(true);
 
-  // Auto-scroll chat feed to the newest message without jumping the whole browser window
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 36;
+  };
+
+  // Auto-scroll chat feed only when already near bottom
   useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      if (scrollContainerRef.current) {
-        scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-      }
-      return;
-    }
-
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+    const el = scrollContainerRef.current;
+    if (el && isAtBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
     }
   }, [messages]);
 
@@ -62,7 +72,12 @@ function LiveChat({ messages = [], onSendMessage }) {
       </div>
 
       {/* Chat Messages Feed (Scrolls internally ONLY, never scrolls window) */}
-      <div className="dispatch-messages" id="dispatch-messages" ref={scrollContainerRef}>
+      <div
+        className="dispatch-messages"
+        id="dispatch-messages"
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+      >
         {messages.length === 0 ? (
           <div className="dispatch-placeholder">
             [Remember, he/she is your opponent, not your enemy.]
@@ -72,7 +87,7 @@ function LiveChat({ messages = [], onSendMessage }) {
             <div key={m.id || idx} className={`dispatch-msg ${m.isSelf ? 'self' : ''}`}>
               <div className="dispatch-msg-header">
                 <span className="dispatch-sender">{m.senderLabel || m.sender}:</span>
-                <span className="dispatch-time">{m.timestamp || ''}</span>
+                <span className="dispatch-time">{formatChatTime(m.timestamp)}</span>
               </div>
               <div className="dispatch-msg-body">{m.text}</div>
             </div>
