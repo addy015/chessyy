@@ -10,6 +10,7 @@ import MatchLedger from '../components/game/MatchLedger';
 import LiveChat from '../components/game/LiveChat';
 import WaitingModal from '../components/game/WaitingModal';
 import EndGameModal from '../components/game/EndGameModal';
+import ConfirmActionModal from '../components/game/ConfirmActionModal';
 import GameOverModal from '../components/game/GameOverModal';
 import SoundToggleButton from '../components/common/SoundToggleButton';
 import { useUser } from '../context/UserContext';
@@ -61,6 +62,7 @@ export default function GamePage() {
   const [boardRevision, setBoardRevision] = useState(0); // Counter to trigger re-renders after mutating chess engine
   const [playerRole, setPlayerRole] = useState(null); // 'w', 'b', or null (Spectator)
   const [mobileTab, setMobileTab] = useState('ledger'); // 'ledger' | 'chat' on <=768px
+  const [confirmAction, setConfirmAction] = useState(null); // 'draw' | 'resign' | null
 
   // Match participant names and interaction states
   const [opponentHandle, setOpponentHandle] = useState('OPPONENT');
@@ -373,6 +375,7 @@ export default function GamePage() {
       setIsWaiting(false);
       setReconnectGraceSeconds(null);
       const role = data.role;
+      playerRoleRef.current = role;
       setPlayerRole(role);
 
       const roster = data.players || { white: 'WHITE', black: 'BLACK' };
@@ -434,7 +437,7 @@ export default function GamePage() {
 
       // Rehydrate chat message history
       if (Array.isArray(data.chat)) {
-        const myColor = data.color || playerRoleRef.current;
+        const myColor = data.role || data.color || playerRoleRef.current;
         setChatMessages(
           data.chat.map((c, idx) => ({
             id: c.id || c.clientMsgId || `re_${idx}`,
@@ -980,7 +983,27 @@ export default function GamePage() {
           </div>
         </main>
 
-        {/* Mobile Tab Switcher (visible only <= 768px) */}
+        {/* Mobile Controls Bar + Tab Switcher (visible only <= 768px) */}
+        <div className="mobile-actions-bar">
+          <button
+            type="button"
+            className="btn-editorial"
+            disabled={isGameOver || isWaiting}
+            onClick={() => setConfirmAction('draw')}
+          >
+            OFFER DRAW &rarr;
+          </button>
+          <button
+            type="button"
+            className="btn-editorial btn-editorial-danger"
+            disabled={isGameOver || isWaiting}
+            onClick={() => setConfirmAction('resign')}
+          >
+            RESIGN &rarr;
+          </button>
+          <SoundToggleButton />
+        </div>
+
         <div className="mobile-panel-tabs" role="tablist" aria-label="Match panels">
           <button
             type="button"
@@ -1003,7 +1026,7 @@ export default function GamePage() {
         </div>
 
         {/* Column 3: Controls Panel & Live Chat */}
-        <aside className="controls-panel">
+        <aside className={`controls-panel ${mobileTab !== 'chat' ? 'mobile-panel-hidden' : ''}`}>
           <div className="panel-header">
             <span className="panel-title">LIVE CHAT</span>
             <SoundToggleButton />
@@ -1016,7 +1039,7 @@ export default function GamePage() {
               id="end-game-btn"
               className="btn-editorial"
               disabled={isGameOver || isWaiting}
-              onClick={handleOfferDraw}
+              onClick={() => setConfirmAction('draw')}
             >
               OFFER DRAW &rarr;
             </button>
@@ -1025,16 +1048,14 @@ export default function GamePage() {
               id="resign-btn"
               className="btn-editorial btn-editorial-danger"
               disabled={isGameOver || isWaiting}
-              onClick={handleResign}
+              onClick={() => setConfirmAction('resign')}
             >
               RESIGN MATCH &rarr;
             </button>
           </div>
 
           {/* Live In-Game Chat */}
-          <div className={`controls-chat-slot ${mobileTab !== 'chat' ? 'mobile-panel-hidden' : ''}`}>
-            <LiveChat messages={chatMessages} onSendMessage={handleSendMessage} />
-          </div>
+          <LiveChat messages={chatMessages} onSendMessage={handleSendMessage} />
         </aside>
       </div>
 
@@ -1057,6 +1078,17 @@ export default function GamePage() {
         isOpen={isDrawOfferOpen}
         onAccept={handleAcceptDraw}
         onDecline={handleDeclineDraw}
+      />
+
+      <ConfirmActionModal
+        actionType={isGameOver ? null : confirmAction}
+        onConfirm={() => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action === 'draw') handleOfferDraw();
+          else if (action === 'resign') handleResign();
+        }}
+        onCancel={() => setConfirmAction(null)}
       />
 
       <GameOverModal
