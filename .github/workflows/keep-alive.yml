@@ -1,0 +1,23 @@
+name: Keep Render Alive
+
+on:
+  schedule:
+    # Ping every 10 minutes (Render free tier sleeps after 15 minutes of inactivity)
+    - cron: '*/10 * * * *'
+  # Allows manual trigger from the GitHub Actions tab for testing
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health endpoint
+        run: |
+          status_code=$(curl -sS -o response.txt -w "%{http_code}" --retry 2 --retry-delay 5 --max-time 60 https://chessyy.onrender.com/health)
+          echo "HTTP Status: $status_code"
+          cat response.txt
+          echo ""
+          if [ "$status_code" -ne 200 ]; then
+            echo "Health check failed with status $status_code"
+            exit 1
+          fi
